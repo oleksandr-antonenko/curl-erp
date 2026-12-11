@@ -23,7 +23,8 @@
     "./contractors": "./dist/contractors/index.js",
     "./legal-entities": "./dist/legal-entities/index.js",
     "./sales-orders": "./dist/sales-orders/index.js",
-    "./customer-import": "./dist/customer-import/index.js"
+    "./customer-import": "./dist/customer-import/index.js",
+    "./customer-invitations": "./dist/customer-invitations/index.js"
   },
   "scripts": {
     "build": "tsc --build",

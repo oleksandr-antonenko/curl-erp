@@ -134,6 +134,13 @@
       "when": 1793624678760,
       "tag": "0018_receipt_entity_fk",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796948295483,
+      "tag": "0019_customer_invitations",
+      "breakpoints": true
     }
   ]
 }

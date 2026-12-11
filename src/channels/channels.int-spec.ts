@@ -436,7 +436,9 @@ describe('sales channels', () => {
       // The new customer is announced too, without any of their contact details.
       const customer = events.find((event) => event.entityType === 'contractor')
       expect(customer).toMatchObject({ kind: 'created', actor: { type: 'integration', id: CHANNEL } })
-      expect(JSON.stringify(customer)).not.toMatch(/@|\d{7,}/)
+      // Identifiers aside: a random UUID can hold seven digits in a row too.
+      const told = JSON.stringify(customer).replace(/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/g, '')
+      expect(told).not.toMatch(/@|\d{7,}/)
     })
 
     it('fetches only what is new since last time', async () => {

@@ -113,6 +113,32 @@ describe('a channel fed by the real catalog', () => {
     expect(adapter.listings.size).toBe(0)
   })
 
+  it.each([
+    [
+      'its only price here is removed',
+      (_id: string, variantId: string) => pricing.remove({ variantId, priceListCode: 'retail' }),
+    ],
+    ['it goes back to draft', (id: string) => catalog.setStatus(id, 'draft')],
+  ])('takes the listing down when %s', async (_why, change) => {
+    const adapter = new MemoryChannelAdapter({ id: 'shop' })
+    const sync = syncFor(adapter)
+    await sync.register()
+    const product = await catalog.create({
+      legacyId: 'p-1',
+      texts: [{ language: 'uk', title: 'Крем' }],
+      variants: [{ sku: 'CC-250' }],
+    })
+    const variantId = product.variants[0]?.id ?? ''
+    await pricing.set({ variantId, priceListCode: 'retail', amountMinor: 49_900 })
+    await catalog.setStatus(product.id, 'published')
+    await carry(sync, adapter)
+    expect(adapter.listings.size).toBe(1)
+
+    await change(product.id, variantId)
+    await carry(sync, adapter)
+    expect(adapter.listings.size).toBe(0)
+  })
+
   it('sends a price change on to the shop', async () => {
     const adapter = new MemoryChannelAdapter({ id: 'shop' })
     const sync = syncFor(adapter)

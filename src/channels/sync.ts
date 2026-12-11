@@ -121,8 +121,10 @@ export class ChannelSync {
       return true
     }
 
+    // Nothing to show, and nothing shown: not this channel's business. But a
+    // product that is listed and may no longer be has to be taken down.
     const product = await this.options.catalog.productFor(event.entityId)
-    if (product === null) return false
+    if (product === null && !(await this.isListed(event.entityId))) return false
 
     await this.outbound.enqueue(this.channel, 'product', event.entityId, {
       productLocalId: event.entityId,
@@ -179,17 +181,11 @@ export class ChannelSync {
       case 'product': {
         const localId = String(item.payload['productLocalId'] ?? item.subject)
         const product = await this.options.catalog.productFor(localId)
-        if (product === null) return
-
-        const decision = decidePublication(product, adapter.capabilities)
-        if (!decision.publish) {
-          const known = await this.mappings.externalIdFor(this.channel, 'product', localId)
-          // Already listed and no longer allowed: take it down rather than
-          // leave a wholesale price on public display.
-          if (known !== null) {
-            await adapter.unpublishProduct(known)
-            await this.mappings.unlink(this.channel, 'product', localId)
-          }
+        // No longer for this audience - its price removed, say - or not allowed
+        // on this channel: take the listing down rather than leave it selling
+        // at a price nobody holds any more.
+        if (product === null || !decidePublication(product, adapter.capabilities).publish) {
+          await this.takeDown(adapter, localId)
           return
         }
 
@@ -229,6 +225,17 @@ export class ChannelSync {
         return
       }
     }
+  }
+
+  private async isListed(productLocalId: string): Promise<boolean> {
+    return (await this.mappings.externalIdFor(this.channel, 'product', productLocalId)) !== null
+  }
+
+  private async takeDown(adapter: SalesChannelAdapter, productLocalId: string): Promise<void> {
+    const known = await this.mappings.externalIdFor(this.channel, 'product', productLocalId)
+    if (known === null) return
+    await adapter.unpublishProduct(known)
+    await this.mappings.unlink(this.channel, 'product', productLocalId)
   }
 
   /**

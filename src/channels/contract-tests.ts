@@ -140,6 +140,21 @@ export function runChannelContractTests(options: ContractSuiteOptions): void {
       expect(true).toBe(true)
     })
 
+    it('takes a group price away, and tolerates one that is not there', async () => {
+      const adapter = await createAdapter()
+      if (!adapter.capabilities.customerGroups || !adapter.capabilities.priceLists) return
+      if (adapter.withdrawPrices === undefined) {
+        throw new Error('holds prices per customer group but does not implement withdrawPrices')
+      }
+
+      await adapter.publishProduct(PRODUCT)
+      const price = { variantLocalId: 'var-1', currency: 'UAH', customerGroup: 'professional' }
+      await adapter.publishPrices([{ ...price, priceMinor: 34900 }])
+      await adapter.withdrawPrices([price])
+      await adapter.withdrawPrices([price])
+      expect(true).toBe(true)
+    })
+
     it('returns only orders placed after the given moment, oldest first', async () => {
       const adapter = await createAdapter()
       const published = await adapter.publishProduct(PRODUCT)

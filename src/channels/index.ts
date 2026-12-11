@@ -10,6 +10,7 @@ export {
   type ChannelOrderStatus,
   type ChannelOrderStatusUpdate,
   type ChannelPrice,
+  type ChannelPriceWithdrawal,
   type ChannelProductInput,
   type ChannelProductResult,
   type ChannelStockLevel,
@@ -100,6 +101,7 @@ export {
   type StockSource,
 } from './stock.js'
 export {
+  type CatalogGroupPrice,
   type CatalogSource,
   ChannelSync,
   type ChannelSyncOptions,

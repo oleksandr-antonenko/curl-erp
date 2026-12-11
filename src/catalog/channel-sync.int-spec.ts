@@ -135,6 +135,77 @@ describe('a channel fed by the real catalog', () => {
     expect(listing?.product.variants[0]?.priceMinor).toBe(52_000)
   })
 
+  describe('prices for a customer group', () => {
+    const RETAIL = 49_900
+    const WHOLESALE = 34_900
+
+    async function shelf(options: { capabilities?: { customerGroups: boolean } } = {}) {
+      const adapter = new MemoryChannelAdapter({ id: 'shop', ...options })
+      const sync = syncFor(adapter)
+      await sync.register()
+      const product = await catalog.create({
+        legacyId: 'p-1',
+        texts: [{ language: 'uk', title: 'Крем' }],
+        variants: [{ sku: 'CC-250' }, { sku: 'CC-500' }],
+      })
+      const [small = '', large = ''] = product.variants.map((variant) => variant.id)
+      for (const variantId of [small, large]) {
+        await pricing.set({ variantId, priceListCode: 'retail', amountMinor: RETAIL })
+        await pricing.set({ variantId, priceListCode: 'wholesale', amountMinor: WHOLESALE })
+      }
+      await catalog.setStatus(product.id, 'published')
+      await carry(sync, adapter)
+
+      const quoted = (variantId: string): number | undefined =>
+        [...adapter.listings.values()][0]?.prices.find(
+          (price) => price.variantLocalId === variantId && price.customerGroup === 'professional',
+        )?.priceMinor
+      const retail = (): number[] =>
+        [...adapter.listings.values()][0]?.product.variants.map((variant) => variant.priceMinor) ?? []
+      return { adapter, sync, small, large, quoted, retail }
+    }
+
+    it('arrive with the product, and a change follows without touching anybody else', async () => {
+      const { adapter, sync, small, large, quoted, retail } = await shelf()
+      expect([quoted(small), quoted(large)]).toEqual([WHOLESALE, WHOLESALE])
+
+      await pricing.set({ variantId: small, priceListCode: 'wholesale', amountMinor: 37_900 })
+      await carry(sync, adapter)
+
+      expect([quoted(small), quoted(large)]).toEqual([37_900, WHOLESALE])
+      expect(retail()).toEqual([RETAIL, RETAIL])
+    })
+
+    it('go when the price is removed, leaving the group the default price', async () => {
+      const { adapter, sync, small, large, quoted, retail } = await shelf()
+
+      expect(await pricing.remove({ variantId: small, priceListCode: 'wholesale' })).toBe(true)
+      await carry(sync, adapter)
+
+      expect([quoted(small), quoted(large)]).toEqual([undefined, WHOLESALE])
+      expect(retail()).toEqual([RETAIL, RETAIL])
+    })
+
+    it('wait out a channel that is down', async () => {
+      const { adapter, sync, small, quoted } = await shelf()
+      adapter.setUnreachable(true)
+      await pricing.set({ variantId: small, priceListCode: 'wholesale', amountMinor: 37_900 })
+      await carry(sync, adapter)
+      expect(quoted(small)).toBe(WHOLESALE)
+
+      adapter.setUnreachable(false)
+      await db.execute(sql`update channel_outbound set available_at = now() - interval '1 second'`)
+      await carry(sync, adapter)
+      expect(quoted(small)).toBe(37_900)
+    })
+
+    it('are never sent to a channel that cannot tell customers apart', async () => {
+      const { adapter, small, quoted } = await shelf({ capabilities: { customerGroups: false } })
+      expect(adapter.listings.size).toBe(1)
+      expect(quoted(small)).toBeUndefined()
+    })
+  })
+
   describe('a variant priced only for professionals', () => {
     async function professionalLine(): Promise<string> {
       const product = await catalog.create({

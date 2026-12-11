@@ -1,7 +1,7 @@
 import { FeedConsumer } from '../change-feed/feed.js'
 import type { ChangeEvent } from '../change-feed/types.js'
 import type { Database } from '../db/client.js'
-import type { ChannelProductInput, SalesChannelAdapter } from './contract.js'
+import { ChannelError, type ChannelProductInput, type SalesChannelAdapter } from './contract.js'
 import { ChannelMappings } from './mappings.js'
 import { ChannelOutbound, type OutboundItem } from './outbound.js'
 import { ChannelPublications, decidePublication } from './publications.js'
@@ -18,8 +18,21 @@ import { ChannelStock } from './stock.js'
 export interface CatalogSource {
   /** The product as a channel should see it, or `null` if it is gone. */
   productFor(productLocalId: string): Promise<ChannelProductInput | null>
+  /**
+   * What each customer group pays for the variants of a product, where that
+   * differs from the price on the variant itself. A null amount says the group
+   * has no price of its own. Omitted by a source that knows no groups.
+   */
+  groupPricesFor?(productLocalId: string): Promise<readonly CatalogGroupPrice[]>
   /** Which product a variant belongs to. */
   productIdForVariant(variantLocalId: string): Promise<string | null>
+}
+
+export interface CatalogGroupPrice {
+  readonly variantLocalId: string
+  readonly customerGroup: string
+  readonly currency: string
+  readonly priceMinor: number | null
 }
 
 export interface ChannelSyncOptions {
@@ -184,6 +197,7 @@ export class ChannelSync {
         const published = await adapter.publishProduct(product, existing ?? undefined)
         await this.mappings.link(this.channel, 'product', localId, published.externalId)
         await this.mappings.linkMany(this.channel, 'variant', [...published.variants])
+        await this.sendGroupPrices(adapter, product)
         return
       }
 
@@ -214,6 +228,33 @@ export class ChannelSync {
         await adapter.publishCustomerGroups([item.payload as never])
         return
       }
+    }
+  }
+
+  /**
+   * Sends the group prices of a product that has just been published.
+   *
+   * With the product rather than as work of their own: a price cannot be placed
+   * on a variant the channel does not hold yet, and if this fails the product
+   * stays queued, so nobody goes on paying a price that has been changed.
+   */
+  private async sendGroupPrices(adapter: SalesChannelAdapter, product: ChannelProductInput): Promise<void> {
+    if (!adapter.capabilities.customerGroups || !adapter.capabilities.priceLists) return
+    const all = (await this.options.catalog.groupPricesFor?.(product.localId)) ?? []
+    const published = new Set(product.variants.map((variant) => variant.localId))
+    const prices = all.filter((price) => published.has(price.variantLocalId))
+
+    const held = prices.flatMap(({ priceMinor, ...price }) =>
+      priceMinor === null ? [] : [{ ...price, priceMinor }],
+    )
+    const gone = prices.flatMap(({ priceMinor, ...price }) => (priceMinor === null ? [price] : []))
+
+    if (held.length > 0) await adapter.publishPrices(held)
+    if (gone.length > 0) {
+      if (adapter.withdrawPrices === undefined) {
+        throw new ChannelError(this.channel, 'holds group prices but cannot withdraw them')
+      }
+      await adapter.withdrawPrices(gone)
     }
   }
 

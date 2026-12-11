@@ -5,6 +5,7 @@ import {
   type ChannelOrder,
   type ChannelOrderStatusUpdate,
   type ChannelPrice,
+  type ChannelPriceWithdrawal,
   type ChannelProductInput,
   type ChannelProductResult,
   type ChannelStockLevel,
@@ -129,9 +130,23 @@ export class MemoryChannelAdapter implements SalesChannelAdapter {
       const listing = this.findByVariant(price.variantLocalId)
       if (listing === null) continue
       listing.prices = [
-        ...listing.prices.filter((entry) => entry.customerGroup !== price.customerGroup),
+        ...listing.prices.filter(
+          (entry) =>
+            entry.variantLocalId !== price.variantLocalId || entry.customerGroup !== price.customerGroup,
+        ),
         price,
       ]
+    }
+  }
+
+  async withdrawPrices(withdrawals: readonly ChannelPriceWithdrawal[]): Promise<void> {
+    this.guard('withdrawPrices')
+    for (const { variantLocalId, customerGroup } of withdrawals) {
+      const listing = this.findByVariant(variantLocalId)
+      if (listing === null) continue
+      listing.prices = listing.prices.filter(
+        (entry) => entry.variantLocalId !== variantLocalId || entry.customerGroup !== customerGroup,
+      )
     }
   }
 

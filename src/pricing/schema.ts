@@ -97,7 +97,9 @@ export const variantPriceHistory = pgTable(
     variantId: uuid('variant_id').notNull(),
     priceListId: uuid('price_list_id').notNull(),
     currency: text('currency').notNull(),
-    amountMinor: bigint('amount_minor', { mode: 'number' }).notNull(),
+    /** Null where the price was removed: from then on the list held no amount. */
+    amountMinor: bigint('amount_minor', { mode: 'number' }),
+    /** A `PriceOrigin`, or `removed`. */
     origin: text('origin').notNull(),
     factorBasisPoints: integer('factor_basis_points'),
     validFrom: timestamp('valid_from', { withTimezone: true }).notNull().defaultNow(),

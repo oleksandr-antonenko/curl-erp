@@ -1,4 +1,9 @@
-import type { CatalogSource, ChannelProductInput, ChannelVariantInput } from '../channels/index.js'
+import type {
+  CatalogGroupPrice,
+  CatalogSource,
+  ChannelProductInput,
+  ChannelVariantInput,
+} from '../channels/index.js'
 import type { Database } from '../db/client.js'
 import { type PriceList, Pricing } from '../pricing/pricing.js'
 import { Attributes } from './attributes.js'
@@ -51,10 +56,7 @@ export class CatalogChannelSource implements CatalogSource {
     // answer "nothing", and the channel layer takes the listing down.
     if (product === null || product.status !== 'published') return null
 
-    const priceList =
-      this.options.priceListCode === undefined
-        ? await this.pricing.defaultPriceList()
-        : await this.pricing.priceListByCode(this.options.priceListCode)
+    const priceList = await this.channelPriceList()
 
     const languages = await this.catalog.languages()
     const text = pickText(product.texts, this.options.language ?? languages.fallback, languages)
@@ -148,6 +150,33 @@ export class CatalogChannelSource implements CatalogSource {
     }
 
     return { variants, restrictions }
+  }
+
+  /** The list whose amounts ride on the variants themselves. */
+  private channelPriceList(): Promise<PriceList> {
+    return this.options.priceListCode === undefined
+      ? this.pricing.defaultPriceList()
+      : this.pricing.priceListByCode(this.options.priceListCode)
+  }
+
+  /**
+   * A group shown the channel's own list is reported as having no price of its
+   * own: it may have had one under another list, and that one must go.
+   */
+  async groupPricesFor(productLocalId: string): Promise<readonly CatalogGroupPrice[]> {
+    const product = await this.catalog.find(productLocalId)
+    if (product === null) return []
+
+    const { id: channelListId, currency } = await this.channelPriceList()
+    const prices: CatalogGroupPrice[] = []
+    for (const group of await this.pricing.listGroups()) {
+      const listId = group.priceListId === channelListId ? null : group.priceListId
+      for (const variant of product.variants) {
+        const priceMinor = listId === null ? null : await this.pricing.amountOf(variant.id, listId, currency)
+        prices.push({ variantLocalId: variant.id, customerGroup: group.code, currency, priceMinor })
+      }
+    }
+    return prices
   }
 
   async productIdForVariant(variantLocalId: string): Promise<string | null> {

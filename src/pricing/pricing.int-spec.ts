@@ -420,6 +420,19 @@ describe('pricing', () => {
       })
     })
 
+    it('answers nothing once a price is removed, and still what it was before', async () => {
+      await pricing.set({ variantId, priceListCode: 'retail', amountMinor: 49_900 })
+      await db.execute(sql`update variant_price_history set valid_from = now() - interval '30 days'`)
+
+      expect(await pricing.remove({ variantId, priceListCode: 'retail', actor: 'staff-anna' })).toBe(true)
+      expect(await pricing.remove({ variantId, priceListCode: 'retail' })).toBe(false)
+
+      expect(await pricing.amountOfByCode(variantId, 'retail')).toBeNull()
+      expect(await pricing.priceAt(variantId, 'retail', new Date())).toBeNull()
+      const lastMonth = new Date(Date.now() - 10 * 24 * 60 * 60 * 1000)
+      expect(await pricing.priceAt(variantId, 'retail', lastMonth)).toMatchObject({ amountMinor: 49_900 })
+    })
+
     it('answers nothing for a moment before the first price', async () => {
       await pricing.set({ variantId, priceListCode: 'retail', amountMinor: 49_900 })
       const before = new Date(Date.now() - 60 * 24 * 60 * 60 * 1000)

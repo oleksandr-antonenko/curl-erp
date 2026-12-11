@@ -1,0 +1,1 @@
+ALTER TABLE "variant_price_history" ALTER COLUMN "amount_minor" DROP NOT NULL;

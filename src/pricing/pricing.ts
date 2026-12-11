@@ -158,6 +158,14 @@ export class Pricing {
       .onConflictDoUpdate({ target: customerGroups.code, set: values })
   }
 
+  /** Every customer group and the list it is shown. */
+  async listGroups(): Promise<{ code: string; priceListId: string | null }[]> {
+    return this.db
+      .select({ code: customerGroups.code, priceListId: customerGroups.priceListId })
+      .from(customerGroups)
+      .orderBy(asc(customerGroups.code))
+  }
+
   /** Groups shown a given price list. */
   async groupsShownPriceList(priceListId: string): Promise<string[]> {
     const rows = await this.db
@@ -259,6 +267,53 @@ export class Pricing {
     })
 
     return toStoredPrice(stored)
+  }
+
+  /**
+   * Takes a variant's price out of a list. False when there was none.
+   *
+   * The history keeps a row saying so, because "what was the price then" has to
+   * be able to answer "there was none", not the last amount before it.
+   */
+  async remove(input: {
+    readonly variantId: string
+    readonly priceListCode: string
+    readonly currency?: string
+    readonly actor?: string
+  }): Promise<boolean> {
+    const list = await this.priceListByCode(input.priceListCode)
+    const currency = input.currency ?? list.currency
+    const scopeActor = tryCurrentScope()?.actor
+
+    return this.db.transaction(async (tx) => {
+      const removed = await tx
+        .delete(variantPrices)
+        .where(
+          and(
+            eq(variantPrices.variantId, input.variantId),
+            eq(variantPrices.priceListId, list.id),
+            eq(variantPrices.currency, currency),
+          ),
+        )
+        .returning({ id: variantPrices.id })
+      if (removed.length === 0) return false
+
+      await tx.insert(variantPriceHistory).values({
+        variantId: input.variantId,
+        priceListId: list.id,
+        currency,
+        amountMinor: null,
+        origin: 'removed',
+        actorType: scopeActor?.type ?? null,
+        actorId: input.actor ?? scopeActor?.id ?? null,
+      })
+      await recordChange(tx, {
+        entityType: 'price',
+        entityId: `${input.variantId}:${list.code}`,
+        kind: 'deleted',
+      })
+      return true
+    })
   }
 
   private async resolveAmount(
@@ -531,7 +586,7 @@ export class Pricing {
     }
   }
 
-  /** What the price was at a given moment, and who set it. */
+  /** What the price was at a given moment, and who set it. Null when the list held none. */
   async priceAt(
     variantId: string,
     priceListCode: string,
@@ -557,7 +612,7 @@ export class Pricing {
       )
       .orderBy(desc(variantPriceHistory.validFrom))
       .limit(1)
-    return row === undefined
+    return row === undefined || row.amountMinor === null
       ? null
       : {
           amountMinor: row.amountMinor,

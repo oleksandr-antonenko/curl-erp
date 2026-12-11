@@ -74,6 +74,13 @@ export interface ChannelPrice {
   readonly customerGroup?: string
 }
 
+/** A group's price that no longer exists: the group is quoted the default again. */
+export interface ChannelPriceWithdrawal {
+  readonly variantLocalId: string
+  readonly currency: string
+  readonly customerGroup: string
+}
+
 export interface ChannelOrderLine {
   /** The channel's own variant identifier; the core maps it back. */
   readonly externalVariantId: string
@@ -163,6 +170,13 @@ export interface SalesChannelAdapter {
   publishStock(levels: readonly ChannelStockLevel[]): Promise<void>
 
   publishPrices(prices: readonly ChannelPrice[]): Promise<void>
+
+  /**
+   * Takes group prices away. Must tolerate a price that is not there, and must
+   * leave the default price alone. Present where `customerGroups` and
+   * `priceLists` are both true.
+   */
+  withdrawPrices?(withdrawals: readonly ChannelPriceWithdrawal[]): Promise<void>
 
   /** Orders placed since `since`, oldest first. */
   fetchOrders(since: Date): Promise<readonly ChannelOrder[]>

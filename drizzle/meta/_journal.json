@@ -141,6 +141,13 @@
       "when": 1796948295483,
       "tag": "0019_customer_invitations",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796995410305,
+      "tag": "0020_removed_prices",
+      "breakpoints": true
     }
   ]
 }

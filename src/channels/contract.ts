@@ -103,6 +103,12 @@ export interface ChannelDelivery {
   readonly phone?: string
   readonly city?: string
   readonly address?: string
+  /**
+   * The carrier's own code for the point the parcel goes to, beside the
+   * readable address. A waybill names the point by code; without it somebody
+   * would have to work the point out of the address text.
+   */
+  readonly pointCode?: string
   /** The channel's delivery method, mapped to the tenant's code by the adapter. */
   readonly method?: string
 }

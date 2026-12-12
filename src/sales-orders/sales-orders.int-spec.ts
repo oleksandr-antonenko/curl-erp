@@ -126,6 +126,18 @@ describe('sales orders', () => {
       ])
     })
 
+    it('keeps the delivery point code beside the readable address', async () => {
+      const delivery = {
+        recipientName: 'Олена Прогін',
+        phone: '+380671234567',
+        city: 'Біла Церква',
+        address: 'Відділення №12 (до 30 кг): вул. Сяйво, 13',
+        pointCode: '39931aec-e1c2-11e3-8c4a-0050568002cf',
+      }
+      const created = await only(await arrive(order('o-point', { delivery })), 'o-point')
+      expect(created.delivery).toEqual(delivery)
+    })
+
     it('stays one order however many times it is delivered and materialised', async () => {
       const sales = await arrive(order('o-1'))
       await new ChannelOrders(db).receive(CHANNEL, [order('o-1')])
